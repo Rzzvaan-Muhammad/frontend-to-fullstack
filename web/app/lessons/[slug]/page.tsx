@@ -46,7 +46,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
         </div>
       </div>
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 grid lg:grid-cols-[250px_minmax(0,1fr)] gap-10">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[250px_minmax(0,1fr)] gap-10">
         <aside className="lg:sticky lg:top-20 self-start">
           <LessonToc lessonId={lesson.id} items={toc} />
         </aside>

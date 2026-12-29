@@ -15,12 +15,12 @@ export default async function GuidePage({ params }: { params: Promise<{ id: stri
   const g = guides.find((x) => x.id === id);
   if (!g) notFound();
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 grid lg:grid-cols-[220px_1fr] gap-8">
-      <aside className="lg:sticky lg:top-24 self-start">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[220px_minmax(0,1fr)] gap-8">
+      <aside className="lg:sticky lg:top-24 self-start min-w-0">
         <p className="chip bg-ink text-white">Guides</p>
-        <nav className="mt-3 flex lg:flex-col gap-2 overflow-x-auto">
+        <nav className="mt-3 flex flex-wrap lg:flex-col gap-2">
           {guides.map((x) => (
-            <Link key={x.id} href={`/guides/${x.id}/`} className={`px-3 py-2 rounded-xl font-bold text-sm whitespace-nowrap ${x.id === id ? 'bg-lime border-2 border-ink' : 'hover:bg-wash'}`}>{x.title}</Link>
+            <Link key={x.id} href={`/guides/${x.id}/`} className={`px-3 py-2 rounded-xl font-bold text-sm ${x.id === id ? 'bg-lime border-2 border-ink' : 'hover:bg-wash'}`}>{x.title}</Link>
           ))}
         </nav>
       </aside>
