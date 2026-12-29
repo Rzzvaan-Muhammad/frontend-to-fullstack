@@ -15,13 +15,13 @@ export default function FillTable({ lessonId, introHtml, answerHtml }: { lessonI
     });
   }, [blanks, lessonId]);
   return (
-    <div className="mt-6 card p-4 sm:p-6">
-      <p className="chip bg-lime text-ink border-2 border-ink">Fill in first</p>
-      <div ref={ref} className="prose mt-2" dangerouslySetInnerHTML={{ __html: introHtml }} />
+    <div className="mt-4 max-w-3xl">
+      <h1 className="a-rise font-display font-semibold text-[22px] leading-snug">Fill in the table first. It makes the written answers easier.</h1>
+      <div ref={ref} className="a-rise d1 prose mt-3" dangerouslySetInnerHTML={{ __html: introHtml }} />
       {answerHtml && (
-        <div className="mt-3">
-          <button className="btn btn-light text-sm" onClick={() => setShow(!show)}>{show ? 'Hide the filled table' : 'Compare with the filled table'}</button>
-          {show && <div className="prose mt-3" dangerouslySetInnerHTML={{ __html: answerHtml }} />}
+        <div className="mt-4">
+          <button className="btn btn-ghost" onClick={() => setShow(!show)}>{show ? 'Hide the filled table' : 'Compare with the filled table'}</button>
+          {show && <div className="a-rise prose mt-4 rounded-2xl bg-surface p-4" dangerouslySetInnerHTML={{ __html: answerHtml }} />}
         </div>
       )}
     </div>

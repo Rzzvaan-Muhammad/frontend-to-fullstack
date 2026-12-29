@@ -15,7 +15,7 @@ const ROOT = path.join(process.cwd(), '..', 'content');
 
 export type GuideItem = { pts: number; text: string };
 export type Question = { n: number; html: string; plain: string; answerHtml: string; answerPlain: string; guide: GuideItem[]; max: number };
-export type Section = { id: string; title: string; html: string };
+export type Section = { id: string; title: string; html: string; caption: string; remember: string; rich: boolean; textLength: number };
 export type Lesson = {
   id: string; num: number; slug: string; title: string; tier: number; tierName: string; minutes: number;
   practicePath: string; check: string; remember: string;
@@ -108,7 +108,15 @@ function readLesson(file: string): Lesson {
       }
     } else {
       const title = p.title || 'Introduction';
-      sections.push({ id: slugify(title) || `s${sections.length}`, title, html: mdToHtml(p.body) });
+      const body = p.body.trim();
+      const paras = body.split(/\n\s*\n/).map((x) => x.trim()).filter((x) => x && !/^(```|\||>|-|\d+\.|#|<)/.test(x));
+      const firstPara = plain(paras[0] ?? '').replace(/\s+/g, ' ');
+      const sentence = (firstPara.match(/^.{20,220}?[.!?](\s|$)/)?.[0] ?? firstPara.slice(0, 200)).trim();
+      const quote = body.match(/^>\s*\*\*Remember in one line:\*\*\s*(.+)$/m)?.[1] ?? '';
+      sections.push({
+        id: slugify(title) || `s${sections.length}`, title, html: mdToHtml(body),
+        caption: sentence, remember: plain(quote), rich: /```|^\|/m.test(body), textLength: plain(body).length,
+      });
     }
   }
   return {
@@ -141,8 +149,8 @@ export function allGuides(): Guide[] {
 
 export const TIERS: Record<number, { name: string; color: string; ink: string }> = {
   1: { name: 'Database fundamentals', color: '#2F5BFF', ink: '#ffffff' },
-  2: { name: 'Transactions and concurrency', color: '#FF4D2E', ink: '#ffffff' },
+  2: { name: 'Transactions and concurrency', color: '#E8590C', ink: '#ffffff' },
   3: { name: 'How the ORM behaves underneath', color: '#0E9F6E', ink: '#ffffff' },
   4: { name: 'Runtime and API design', color: '#7C3AED', ink: '#ffffff' },
-  5: { name: 'Production concerns', color: '#111111', ink: '#ffffff' },
+  5: { name: 'Production concerns', color: '#64748B', ink: '#ffffff' },
 };
