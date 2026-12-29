@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: backend-practice-db
+    environment:
+      POSTGRES_USER: practice
+      POSTGRES_PASSWORD: practice
+      POSTGRES_DB: postgres
+    # L24: use a pg_hba.conf that also lets the replica stream (otherwise the same rules as the image's default)
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    ports:
+      - "5433:5432" # 5433 on your machine so it won't clash with a local Postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./db/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U practice"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # L24 only. Start it with:  docker compose up -d replica
+  # A streaming READ REPLICA of the database above, on localhost:5434, applying changes 2 s late.
+  replica:
+    image: postgres:16
+    container_name: backend-practice-replica
+    profiles: ["replica"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: practice
+    entrypoint: ["bash", "/replica-entrypoint.sh"]
+    ports:
+      - "5434:5432"
+    volumes:
+      - replica-data:/var/lib/postgresql/data
+      - ./db/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+
+volumes:
+  pgdata:
+  replica-data:

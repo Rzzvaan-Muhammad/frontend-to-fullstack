@@ -25,8 +25,13 @@ Progress is stored in your browser; export/import moves it between devices. No a
 
 ```
 content/        lessons, model answers + marking guides, guides (markdown; CC BY-NC 4.0)
+practice-nest/  the practice app (NestJS + TypeORM): a buggy endpoint + TODO stubs + a checker per lesson
+db/, docker-compose.yml   Postgres 16 on localhost:5433 (+ an optional read replica for L24)
 web/            the website (Next.js, static export; deploys to Vercel)
 ```
+
+Start here: [content/guides/01-getting-started.md](content/guides/01-getting-started.md) (or the Guides page on the site).
+The lessons show the FastAPI + SQLAlchemy version of each fix as an optional extra to read; the practice app is NestJS.
 
 Run the website locally:
 

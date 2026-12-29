@@ -125,7 +125,7 @@ export function parseCheck(raw: string) {
     if (m) { steps.push({ icon: m[1], status: (m[2] as any) ?? ({ '✅': 'PASS', '❌': 'FAIL', '⬜': 'TODO', '🐞': 'DEMO' } as any)[m[1]], title: m[3].trim(), notes: [] }); continue; }
     if (steps.length && line.trim()) steps[steps.length - 1].notes.push(line.trim());
   }
-  const sum = raw.match(/(\d+)\s*\/\s*(\d+)\s+steps?\s+passing/i);
+  const sum = raw.match(/(\d+)\s*\/\s*(\d+)\s+(?:steps?|fixes?)\s+passing/i);
   const failedLines = lines.filter((l) => /✗|❌|FAIL/.test(l)).map((l) => l.trim());
   return { steps, passed: sum ? Number(sum[1]) : steps.filter((s) => s.status === 'PASS').length, total: sum ? Number(sum[2]) : steps.filter((s) => s.status !== 'DEMO').length, hasSummary: !!sum, failedLines };
 }
