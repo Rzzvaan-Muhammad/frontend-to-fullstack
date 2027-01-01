@@ -26,7 +26,7 @@ export class UowService {
 
   /** used by the check script, and by you with curl: an atomic deposit (L1), like a payment landing */
   async deposit(id: number, amount: number) {
-    const r = await this.accounts.createQueryBuilder().update().set({ balance: () => 'balance + :amount' }).setParameter('amount', amount).where('id = :id', { id }).returning(['id', 'balance']).execute();
+    const r = await this.accounts.createQueryBuilder().update(Account).set({ balance: () => 'balance + :amount' }).setParameter('amount', amount).where('id = :id', { id }).returning(['id', 'balance']).execute();
     if (!r.affected) throw new NotFoundException(`account ${id} not found`);
     return { id, balance: Number(r.raw[0].balance) };
   }
@@ -86,7 +86,7 @@ export class UowService {
    * 5 (TODO): the same interest in ONE statement: let Postgres do the math on every row.
    *   UPDATE accounts SET balance = balance + balance / 100 WHERE branch = $1
    * bigint / 100 is integer division in Postgres, so it rounds down like Math.floor for these values.
-   * With TypeORM: createQueryBuilder().update().set({ balance: () => 'balance + balance / 100' }).where(...).execute()
+   * With TypeORM: createQueryBuilder().update(Account).set({ balance: () => 'balance + balance / 100' }).where(...).execute()
    * Return { branch, updated: result.affected }.  Target: X-Query-Count 1, the same balances as the buggy one.
    */
   async interest(branch: string) {
