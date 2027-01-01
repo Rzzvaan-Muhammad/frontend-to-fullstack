@@ -10,6 +10,16 @@ remember: "Rules the app checks can be raced; rules the database enforces (UNIQU
 ---
 
 
+## The picture first
+
+Two clerks register new members in one big book. Each first checks "is Ali already in the book?": no. Then each writes "Ali".
+The check and the write are two separate moments, and the other clerk slipped in between. Now there are two Alis.
+A book that **physically refuses** a second "Ali" at the moment of writing can't be beaten like that. That's a **UNIQUE constraint**: the database checks inside the write itself.
+
+Click through it:
+
+:::timeline
+
 ## Definition (for interviews)
 
 A constraint is a rule stored in the database (FOREIGN KEY, UNIQUE, CHECK, NOT NULL) that Postgres checks on every insert and update, from every app, script and person, so invalid data can never be saved, even when two requests run at the same moment.

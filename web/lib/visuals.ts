@@ -61,12 +61,12 @@ export const VISUALS: Record<string, VisualSpec> = {
     { t: 't3', cells: ['name = "Sara Khan"; save() → SELECT: 1500 ≠ your 1000', ''], db: '1500', note: 'save() re-reads the row and compares EVERY column with your copy. Balance “differs” (1500 vs 1000), so save() decides to write it.' },
     { t: 't4', cells: ['UPDATE owner_name = …, balance = 1000', ''], db: '1000 ❌', note: 'save() writes your old 1000 back. The deposit of 500 is gone, and you never touched the balance.', bad: true },
   ], verdict: 'Fix: update({ id }, { ownerName }) sends UPDATE … SET owner_name = $1: balance is never written.' },
-  L14: { kind: 'timeline', alt: 'A row lock held while a transaction calls a payment API', cols: ['Order A (in a transaction)', 'Order B'], dbLabel: 'stock row', steps: [
-    { t: 't1', cells: ['BEGIN; UPDATE stock −1', ''], db: 'locked by A', note: 'A changes the stock row inside a transaction. The row is locked until A commits.' },
-    { t: 't2', cells: ['call Stripe… (500 ms)', 'UPDATE stock −1 → waits'], db: 'locked by A', note: 'A calls the payment API while still holding the lock. B needs the same row, so B waits the whole time.', bad: true },
+  L14: { kind: 'timeline', alt: 'A row lock held while a transaction waits for an email provider', cols: ['Order A (in a transaction)', 'Order B (same mug)'], dbLabel: 'mug stock row', steps: [
+    { t: 't1', cells: ['BEGIN; UPDATE stock −1', ''], db: 'locked by A', note: 'A changes the mug’s stock inside a transaction. The row stays locked until A commits.' },
+    { t: 't2', cells: ['send email… (500 ms)', 'UPDATE stock −1 → waits'], db: 'locked by A', note: 'A waits 500 ms for the email provider while still holding the lock. B needs the same row, so B waits the whole time.', bad: true },
     { t: 't3', cells: ['COMMIT', ''], db: 'free', note: 'Only now is the lock released.' },
-    { t: 't4', cells: ['', 'runs, COMMIT'], db: 'locked by B → free', note: 'B finally runs. With 20 orders in a row, the waits add up: 10 s instead of 549 ms.', bad: true },
-  ], verdict: 'Fix: call the network outside the transaction (before, or after via a job). Keep transactions short: only database work inside.' },
+    { t: 't4', cells: ['', 'runs, COMMIT'], db: 'locked by B → free', note: 'B finally runs. 20 orders at once queue up one by one: 10,058 ms, against 549 ms with the email sent after the commit.', bad: true },
+  ], verdict: 'Fix: send the email after COMMIT (or from a job). Keep only database work inside the transaction.' },
   L15: { kind: 'pool', alt: 'A full connection pool with requests waiting', size: 10, waiting: 3, wait: '2.7 s', caption: 'Slow requests hold every connection; even /ping waits.' },
   L16: { kind: 'lock', alt: 'An ALTER waits for a lock and blocks reads behind it', resource: 'customers', holder: 'a long SELECT', waiting: ['ALTER', 'SELECT', 'SELECT'], note: 'A plain SELECT waited 2.6 s', caption: 'Set lock_timeout so a migration gives up instead of blocking everyone.' },
   L17: { kind: 'loop', alt: 'A synchronous hash blocks the event loop', blocker: 'pbkdf2 Sync', stuck: ['GET /ping · 159 ms', '(5 ms with the async version)'], caption: 'One thread: a slow sync call blocks every request.' },

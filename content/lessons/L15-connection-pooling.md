@@ -21,6 +21,13 @@ Two fixes a bank would use: a **separate loan desk** with 3 counters (loans can 
 
 Opening a Postgres connection costs a process on the server, memory (several MB), authentication and a TLS handshake: milliseconds you don't want per request. So the app opens a few connections once and **lends** them out: that's the pool (`extra: { max: 10 }` in your data-source).
 
+**What happens in a pool:**
+
+1. The app keeps up to N open connections (N = `max`, 10 here).
+2. A query **borrows** one, runs, and **gives it back**.
+3. When all N are borrowed, the next query **waits in line**, even a cheap `/ping`.
+4. So a few slow queries holding connections make every request slow.
+
 - A query **borrows** a connection, runs, **returns** it.
 - When all 10 are lent out, the next query **waits** in the pool's queue (no error, it just hangs).
 
@@ -44,6 +51,12 @@ Scaling the app to more instances can break the database. Rule of thumb: **insta
 
 - **Bulkhead**: give slow work its own small pool (`max: 3`). It can never use more than 3 connections, so the main pool stays free.
 - **Fail fast**: `connectionTimeoutMillis: 1000`: if no connection frees up within 1 s, the pool throws `timeout exceeded when trying to connect` (measured: after 301 ms with a 300 ms setting). Turn that into **503 Service Unavailable**, and the client can retry later instead of hanging.
+
+**How a bulkhead protects the rest:**
+
+1. Slow work (reports) gets its **own small pool** (max 3).
+2. When those 3 are busy, the 4th report waits at most 1 s, then **fails fast with 503**.
+3. The main pool stays free, so normal requests never queue behind reports.
 
 Measured with both: 30 reports → **3 at a time**, **4 × 200, 26 × 503** (each 503 after ~1 s), and `/pool/ping` during the storm: **2 ms**.
 

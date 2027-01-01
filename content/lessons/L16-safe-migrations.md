@@ -38,6 +38,15 @@ Measured on 1M orders (Postgres 16):
 
 Measured: a reader holds a transaction open for 3 s. A migration's `ALTER TABLE` arrives and waits for it. A 0.1 ms `SELECT` arrives next and **waits 2,607 ms**, because it lines up **behind** the waiting ALTER. With `SET LOCAL lock_timeout = '1s'` the ALTER gave up after 1,003 ms, and the line moved again.
 
+**How one ALTER can freeze the whole table:**
+
+1. A long `SELECT` holds a light lock on the table.
+2. `ALTER TABLE` needs a strong lock, so it **waits** behind that `SELECT`.
+3. Every new query, even a plain `SELECT`, now **queues behind the waiting ALTER**.
+4. The site stalls until the long `SELECT` finishes.
+
+The fix: `SET lock_timeout = '2s'`, so the ALTER gives up and you retry later, instead of blocking everyone.
+
 | Without lock_timeout | With lock_timeout '1s' |
 |---|---|
 | ALTER waits 2.8 s, every query behind it waits too | ALTER errors after 1 s, retry later; queries resume |
@@ -47,6 +56,12 @@ Measured: a reader holds a transaction open for 3 s. A migration's `ALTER TABLE`
 ## Idea 3: expand → backfill → contract
 
 Adding a **required** column to a big, live table is three phases, usually three deploys:
+
+**The three deploys:**
+
+1. **Expand**: add the new column (nullable, instant), deploy code that writes **both** old and new.
+2. **Backfill**: copy old data into the new column in small id ranges (not one giant UPDATE).
+3. **Contract**: once every row is filled and the code only reads the new column, add `NOT NULL` (`CHECK … NOT VALID` → `VALIDATE`), then drop the old column. This is a **separate** deploy.
 
 | Phase | What | Lock / risk |
 |---|---|---|

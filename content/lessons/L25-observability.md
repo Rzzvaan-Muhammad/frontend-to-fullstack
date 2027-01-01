@@ -32,6 +32,13 @@ report done, 19 orders
 ```
 Which "done" belongs to which customer? In production there are hundreds of requests per second, so the lines of one request are scattered among thousands.
 
+**How the id gets onto every line:**
+
+1. Middleware: take `X-Request-Id` if it looks safe, otherwise make a new UUID.
+2. Put it on the **response header**, so the client or support can quote it.
+3. Run the rest of the request inside **AsyncLocalStorage** with that id.
+4. Every `log()` adds it automatically. Later you filter the logs by that one id.
+
 The fix: a **middleware** gives each request an id (reuses a safe incoming `X-Request-Id`, otherwise a new UUID), returns it in the response header, and runs the rest of the request inside an **AsyncLocalStorage** box (L12) so every log line, however deep, can add it. Measured: 20 overlapping requests, **20/20** handler lines carried their own request's id.
 
 > **Remember in one line:** one id per request, in the response header and on every log line.
@@ -50,6 +57,12 @@ The fix: a **middleware** gives each request an id (reuses a safe incoming `X-Re
 ## Idea 3: metrics: numbers you can graph and alert on
 
 Logs tell you about **one** request. Metrics tell you about **all** of them, cheaply: a few counters in memory, read by Prometheus every 15 s.
+
+**What happens for each request:**
+
+1. When the response finishes: `requests_total{method, route, status} += 1`.
+2. Its duration goes into the **histogram**: every bucket whose limit is at least that duration gets +1.
+3. `/metrics` prints the numbers. Prometheus reads them every 15 s and works out rates and p99.
 
 The **RED** method for every service:
 

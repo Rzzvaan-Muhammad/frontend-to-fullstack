@@ -30,6 +30,13 @@ The fix: give that customer a ticket with the logbook page number of their chang
 
 Our practice replica waits on purpose (`recovery_min_apply_delay = '2s'`) so you can see the lag every time. In real life it's usually milliseconds, but it grows under heavy writes, long queries on the replica, a slow network or a big migration (seconds to minutes).
 
+**Why the replica is behind:**
+
+1. The primary commits and writes the change to its **WAL** (log).
+2. It streams the WAL to the replica.
+3. The replica **replays** it (2 s late here, on purpose).
+4. A read on the replica **before** replay sees the old row.
+
 Measured with the buggy endpoints (write on the primary, read on the replica):
 - the user saves "Ali …-a" and reloads at once → the page shows the **old** name;
 - the replica showed the new name after **2,068 ms**.
@@ -60,6 +67,13 @@ Because the replica replays **in order**, "replay LSN ≥ my write's LSN" means 
 | **LSN check** (this lesson) | after a write, save the LSN for this user; on reads, use the replica only if `replay_lsn >= saved` | exact, one tiny extra query; the LSN must travel with the user (session/cookie) if you run several app instances |
 | **Time window** | after a write, read the primary for the next N seconds | simple, but a guess: wrong when lag > N, wasteful when lag is tiny |
 | **Primary for the writer's flow** | the request that writes, and the "after save" page, read the primary | easy to reason about; only covers the pages you remember to mark |
+
+**Read-your-writes with an LSN:**
+
+1. After a user's write, take `pg_current_wal_lsn()` on the primary and **remember it for that user**.
+2. On that user's next read, ask the replica: `pg_last_wal_replay_lsn() >= saved`?
+3. **Yes**: read the replica. **No**: read the primary.
+4. Everyone else reads the replica, as usual.
 
 And some reads should **always** go to the primary: anything that decides money, stock or permissions right before a write (L10: the check and the write must be in one transaction on the primary).
 

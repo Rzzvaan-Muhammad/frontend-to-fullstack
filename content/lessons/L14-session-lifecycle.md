@@ -21,6 +21,14 @@ And a third mistake: the clerk keeps the till drawer open (and the lamp shelf lo
 
 Each service that calls `this.ds.transaction(...)` or a repository on its own commits **on its own**. Chain two of them and a failure in the second can't undo the first.
 
+**What happens when two services each use their own repository:**
+
+1. `OrderService` saves the order through its repository: it takes its own pool connection and **commits right away**.
+2. `StockService` changes the stock through another repository: **another connection, another commit**.
+3. If step 2 fails, step 1 is already permanent: an order with no stock taken.
+
+The fix: open **one** transaction at the top, and pass its manager (`m`) to every service (`…With(m)`).
+
 | Step | `orders.create()` | `stock.reserve()` | Result |
 |---|---|---|---|
 | 1 | INSERT order → **COMMIT** | | order exists |
@@ -33,9 +41,16 @@ Fix: open **one** transaction at the top (the controller/service that owns the b
 
 ## Idea 2: a transaction holds a connection and its locks until it ends
 
-While a transaction is open it keeps:
-- a **connection** from the pool (10 in this app), and
-- every **row lock** it took (here: the product's stock row).
+**What a transaction holds, and for how long:**
+
+1. `BEGIN` takes one **connection** from the pool (10 in this app) and keeps it until `COMMIT`.
+2. Every `UPDATE` **locks the rows it changed** (here: the mug's stock row) until `COMMIT`.
+3. A network call inside the transaction means the connection and the locks stay held for the **whole call**.
+4. Anyone who needs those rows waits, and the pool runs dry.
+
+Click through it:
+
+:::timeline
 
 Measured: 20 customers buy the same mug. Each transaction updates the mug's stock (row lock), then waits 500 ms for an email provider, then commits.
 

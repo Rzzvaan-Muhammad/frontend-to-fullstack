@@ -27,6 +27,12 @@ return fresh;
 ```
 Measured: without a cache, 5 visits = 5 × ~305 ms and 5 expensive queries. With cache-aside: 304 ms, then **1 ms** × 4, and **1** query.
 
+**Cache-aside, step by step:**
+
+1. Look in the cache by key.
+2. **Hit**: return it.
+3. **Miss**: compute it from the database, store it with a **TTL**, return it.
+
 > **Remember in one line:** look in the cache first; on a miss, compute, store with a TTL, return.
 
 ## Idea 2: invalidation
@@ -34,6 +40,12 @@ Measured: without a cache, 5 visits = 5 × ~305 ms and 5 expensive queries. With
 A cache is a **copy**, so after a write it's wrong until it expires. Two tools:
 - **TTL**: you accept "at most N seconds old".
 - **Delete on write**: after the write commits, `cache.del(KEY)`; the next read recomputes.
+
+**Changing data without serving stale copies:**
+
+1. Write to the **database** first.
+2. Then **delete** the cache key (don't try to update it).
+3. The next read misses and fills fresh data. The TTL is the safety net if a delete is ever missed.
 
 Delete **after** the commit. Deleting before leaves a window: another request misses, reads the old data, and caches it again just before your write lands.
 Measured: after adding an order, the stats went 10,000 → **10,001** on the very next request.
@@ -44,6 +56,12 @@ Measured: after adding an order, the stats went 10,000 → **10,001** on the ver
 
 When a hot key is missing (expired, or right after a deploy), every request misses **at the same moment** and they all run the expensive query.
 Measured: 50 requests on an empty cache → **50 computations, 1,551 ms** (the pool of 10 ran them in waves). With single-flight → **1 computation, 316 ms**.
+
+**The stampede, and the fix:**
+
+1. A popular key expires, and 50 requests arrive together.
+2. All 50 miss, so all 50 run the **same expensive query**.
+3. Single-flight: the first request stores its **Promise** in a map; the other 49 **await that same Promise**. One computation, 50 answers.
 
 ```ts
 this.inFlight ??= this.computeStats()

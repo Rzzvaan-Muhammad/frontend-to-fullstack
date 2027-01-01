@@ -35,6 +35,12 @@ await this.ds.transaction(async (m) => {
 Both commit or neither: no user without their email job, no email to someone who doesn't exist. Measured: 20 signups answered in **≤ 54 ms**, and a duplicate signup rolled back its job too.
 Why not "commit, then push to a queue (SQS, RabbitMQ)"? If the process dies between the two, the job is lost. With an outbox, the job is in the same commit; a relay can forward it to a broker later.
 
+**The outbox, step by step:**
+
+1. In **one** transaction: insert the user **and** a job row ("send welcome email").
+2. `COMMIT`: both exist, or neither does. No user without an email, no email without a user.
+3. A worker later picks up pending jobs and sends the email.
+
 > **Remember in one line:** the job row commits together with the data, or not at all.
 
 ## Idea 3: claiming jobs safely: FOR UPDATE SKIP LOCKED
@@ -52,12 +58,24 @@ RETURNING id, payload, attempts;
 ```
 Measured with 3 workers: `SELECT` then `UPDATE` (two steps) → **9 emails sent twice**; the atomic claim with `SKIP LOCKED` → **0 duplicates**, and the job "stuck" from a crashed worker was taken over.
 
+**How workers claim different jobs:**
+
+1. Each worker runs one statement: `UPDATE jobs SET status = 'running' … WHERE id IN (SELECT id … FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`.
+2. `FOR UPDATE` **locks** the row it picks; `SKIP LOCKED` makes other workers **skip** locked rows instead of waiting.
+3. So each worker gets a **different** job, with no duplicates.
+
 > **Remember in one line:** claim jobs in one statement with FOR UPDATE SKIP LOCKED, never select-then-update.
 
 ## Idea 4: retries, backoff, at-least-once
 
 - On failure: back to `queued` with `run_at = now() + base × 2^(attempts-1)` (exponential **backoff**, so a struggling provider isn't hammered), and `dead` after N attempts (a human looks at it).
 - **At least once**: if the worker sends the email and crashes before marking the job done, the job is retried and the email goes out again. Exactly-once delivery isn't available between two systems; you get **at-least-once delivery + idempotent processing** (L11: dedupe by job id, or an idempotency key at the provider).
+
+**When a job fails:**
+
+1. `attempts + 1`, and `run_at = now + 2^attempts seconds` (exponential backoff).
+2. After the maximum attempts: status `dead`, for a human to look at.
+3. A worker can crash **after** sending but **before** marking done, so the job runs again. That's at-least-once delivery: jobs must be safe to repeat.
 
 > **Remember in one line:** retry with backoff, give up to "dead", and make every job safe to run twice.
 

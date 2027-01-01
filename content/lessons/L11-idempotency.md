@@ -10,6 +10,16 @@ remember: "The client sends a key with every retry; the server claims it with IN
 ---
 
 
+## The picture first
+
+The payment page freezes, so the customer presses "Pay" again. Your server gets two identical requests. Without care, you charge twice.
+The fix is a **receipt number** the browser sends with every retry (the **idempotency key**). Before charging, the server claims that number.
+But "claim" must mean **grab it in one step**: insert the key into a table where it must be unique. If you first *look* ("have I seen k1?") and then write, two retries can both look at the same moment, both see "no", and both charge.
+
+Click through it:
+
+:::timeline
+
 ## Definition (for interviews)
 
 An idempotency key is a unique id the client creates once per intended operation and sends with every retry of it; the server stores the result under that key, so the side effect (the charge) happens at most once and repeats get the stored response back.

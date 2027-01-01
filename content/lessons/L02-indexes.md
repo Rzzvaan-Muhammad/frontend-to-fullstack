@@ -10,6 +10,12 @@ remember: "A B-tree index is a sorted copy of some columns: it helps equality an
 ---
 
 
+## The picture first
+
+You need "Ali Khan" in a notebook of 50,000 names written in no order. You read every page until you find him. That's a **Seq Scan**.
+A phone book is the same names **sorted**, so you jump to K, then Kh, then Khan: a few pages, not all of them. That's an **index**: a sorted copy of some columns, each entry pointing at the full row.
+The catch: the phone book is sorted by last name. If you search by first name, it doesn't help. An index only helps searches on its **leading** columns.
+
 ## Definition (for interviews)
 
 An index is a separate, sorted data structure (a B-tree by default in Postgres) that maps column values to the physical location of their rows, so Postgres can find matching rows in a few page reads instead of scanning the whole table.

@@ -10,6 +10,16 @@ remember: "A deadlock is a cycle of transactions each holding a lock the other w
 ---
 
 
+## The picture first
+
+Two people in a narrow corridor with two doors. Ali holds door 1 and needs door 2. Sara holds door 2 and needs door 1. Each waits for the other to let go. Forever.
+That's a **deadlock**: each transaction holds a lock the other one needs. Postgres notices the cycle (after `deadlock_timeout`, 1 s) and sends one of them back (**aborts** it, error 40P01), so the other can pass.
+The fix is a rule for the corridor: **everyone takes door 1 before door 2** (lock rows in one order, e.g. smallest id first). Then a cycle can't form.
+
+Click through it:
+
+:::timeline
+
 ## Definition (for interviews)
 
 A deadlock is when two (or more) transactions each hold a lock the other one needs, so both wait forever; Postgres detects the cycle after `deadlock_timeout` (1 s), aborts one with `40P01 deadlock detected`, and lets the other continue. The standard prevention is to always lock rows in the same order.

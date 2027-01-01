@@ -10,6 +10,14 @@ remember: "WHERE runs after the join, so a right-table filter in WHERE turns a L
 ---
 
 
+## The picture first
+
+You have a guest list (customers) and a box of receipts (orders).
+**INNER JOIN** keeps only guests who have at least one receipt. **LEFT JOIN** keeps every guest, and writes "none" next to those without a receipt.
+The classic mistake: LEFT JOIN, then "keep only rows where the receipt says PENDING". The guests with "none" have no receipt at all, so that filter throws them away, and your LEFT JOIN quietly became an INNER JOIN. To keep them, put the condition in the **join itself** (`ON`), not in `WHERE`.
+
+> **Remember in one line:** WHERE runs after the join, so a right-table filter in WHERE turns a LEFT JOIN into an INNER JOIN: put it in ON.
+
 ## Definition (for interviews)
 
 **Definitions.** A JOIN combines rows from two tables that match a condition. **INNER JOIN** keeps only rows with a match on both sides; **LEFT JOIN** keeps every left row and fills `NULL` where there's no match. **GROUP BY** collapses many rows into one per group; a **window function** (`OVER (PARTITION BY …)`) computes the same kind of values but keeps every row.

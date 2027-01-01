@@ -31,6 +31,13 @@ Mocks are fine for **outside** things you don't control (a payment provider, an 
 
 Measured with the leaky test: run 1 → **passed**; run 2 → **failed** (`email already registered`), only because run 1's user was still there. Tests like this pass or fail depending on history and order: they become "flaky", and teams stop trusting them.
 
+**How every test starts clean:**
+
+1. The test opens **one** connection and runs `BEGIN`.
+2. The code under test uses **that same connection**.
+3. The test ends with `ROLLBACK`: every row it wrote disappears.
+4. The next test starts from exactly the same data.
+
 Ways to start clean:
 
 | Technique | How | Trade-off |

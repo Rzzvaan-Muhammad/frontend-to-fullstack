@@ -30,6 +30,14 @@ An API that answers **200 OK** to everything and hides "not found" inside the bo
 | too many requests | **429** | `Retry-After` |
 | our bug / busy | **500** / **503** | L15 |
 
+**Who reads your status code, and what they do with it:**
+
+1. Browsers and proxies **cache** a `200` GET, never a `500`.
+2. Client libraries **retry** `503`/`429`, but not `400`.
+3. Monitoring counts `5xx` as **your** fault and `4xx` as the caller's.
+
+So a wrong code breaks other people's software, not just yours.
+
 Measured on the buggy API: a missing title crashed with **500** (it was the client's mistake: 400); a missing note came back **200** `{ success: false }`.
 
 > **Remember in one line:** pick the status code first; the body only adds details.

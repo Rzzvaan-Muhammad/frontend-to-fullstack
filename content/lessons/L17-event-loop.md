@@ -26,6 +26,13 @@ And a second mistake: the waiter brings the starter, waits for it to be finished
 | your JavaScript (loops, JSON.parse, `*Sync` calls) | **the event loop thread** | **yes**, for its whole duration |
 | `crypto.pbkdf2`, `zlib`, `fs` (callback/promise versions) | libuv's **thread pool** (4 threads by default) | no |
 
+**What happens on the one thread:**
+
+1. Node runs your JavaScript on **one** thread.
+2. `await` on I/O (database, HTTP) hands the waiting to the OS, so the thread serves **other requests** meanwhile.
+3. CPU work (`pbkdf2Sync`, a huge `JSON.parse`, a long loop) keeps the thread **busy**: nothing else runs.
+4. So every request waits behind it.
+
 Measured (practice app): one `pbkdf2Sync` = ~195 ms of CPU. Four at once on the loop = **809 ms** (one after another), and a 4 ms ping waited **159 ms**. With async `pbkdf2`: the ping waited **5 ms**.
 In a plain Node script: a 10 ms timer fired after **39 ms** during sync work, after **11 ms** during async work.
 
@@ -39,6 +46,11 @@ const b = await q2();   // starts only now: +200 ms
 ```
 Measured: 4 independent 200 ms queries awaited one by one = **827 ms**; started together with `Promise.all` = **214 ms**.
 Each query borrows its own pool connection, so they really run at the same time in Postgres (watch the pool size, L15).
+
+**Why the order of awaits matters:**
+
+1. `await a(); await b();` starts `b` only **after** `a` finishes, so the times add up.
+2. `await Promise.all([a(), b()])` starts **both at once**, so the total is about the slowest one.
 
 > **Remember in one line:** if the next query doesn't need the previous result, don't await in between: Promise.all.
 

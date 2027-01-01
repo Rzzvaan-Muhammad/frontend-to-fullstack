@@ -10,6 +10,12 @@ remember: "OFFSET reads and throws away every skipped row and shifts when rows a
 ---
 
 
+## The picture first
+
+A 900-page book. To read page 450 with **OFFSET**, you start at page 1 and count 449 pages, every time. The deeper you go, the longer it takes.
+A **bookmark** is different: "continue after the last thing I read". You open the book right there. That's **keyset pagination**: `WHERE (created_at, id) < (last seen) ORDER BY … LIMIT 20`.
+Bonus: if someone adds new pages at the front while you read, page numbers shift (OFFSET shows repeats), but your bookmark still points at the right place.
+
 ## Definition (for interviews)
 
 OFFSET pagination asks for "skip N rows, then give me 20", so the database must read and throw away all N rows, and the page shifts when rows are added or removed. Keyset (cursor) pagination asks for "the 20 rows after this last one" using an indexed sort key, so every page costs the same and never duplicates or skips rows.

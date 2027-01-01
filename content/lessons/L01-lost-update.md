@@ -10,6 +10,18 @@ remember: "Read-modify-write in app code loses updates under concurrency. Do the
 ---
 
 
+## The picture first
+
+Two cashiers share one cash box that holds 150. Two customers each ask for 100, at the same moment, at different counters.
+Both cashiers glance at the box's label: "150, enough". Both hand out 100. Both write the new total on the label: "50".
+200 left the box, but the label only went down by 100. Each cashier worked from the number **they read**, not from the box as it was when they wrote.
+
+That's a **lost update**: read, decide in your head, write, while someone else does the same.
+
+Click through it:
+
+:::timeline
+
 ## Definition (for interviews)
 
 A lost update happens when two transactions read the same row, each calculates a new value from what it read, and both write it back. The second write silently overwrites the first.

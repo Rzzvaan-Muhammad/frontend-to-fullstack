@@ -10,6 +10,16 @@ remember: "READ COMMITTED takes a new snapshot per statement, REPEATABLE READ on
 ---
 
 
+## The picture first
+
+You count the cash in two drawers for the daily report. You count drawer 1: 1,000. While you write it down, a colleague moves 500 from drawer 1 to drawer 2. You count drawer 2: 1,500.
+Your report says 2,500, but there was only ever 2,000. You counted the moved 500 twice.
+That's what **READ COMMITTED** does: every statement sees the latest committed data, so two reads in one report can see two different moments. **REPEATABLE READ** gives the whole transaction one photo (**snapshot**) taken at the start.
+
+Click through it:
+
+:::timeline
+
 ## Definition (for interviews)
 
 The isolation level decides what a transaction can see of other transactions' committed changes while it runs. READ COMMITTED (the Postgres default) gives every *statement* a fresh snapshot; REPEATABLE READ gives the whole *transaction* one snapshot; SERIALIZABLE also aborts transactions whose combined result couldn't have happened one after the other.

@@ -10,6 +10,12 @@ remember: "One query for the list plus one per row is N+1. Load related rows wit
 ---
 
 
+## The picture first
+
+You need 100 items from the stockroom. The slow way: one trip per item, 100 trips. The fast way: one list, one trip, everything in one basket.
+An **N+1** is the slow way in code: 1 query for the list of customers, then 1 more query **per customer** for their orders. 100 customers means 101 round trips to the database.
+The fixes all make it 2 trips: a **JOIN**, or one `IN (…)` query for all the orders, grouped in a Map, or a **DataLoader** that collects the ids first.
+
 ## Definition (for interviews)
 
 An N+1 is a list endpoint that sends 1 query for the parent rows and then 1 more query per row for its children, so the number of database round trips grows with the page size instead of staying at 1 or 2.

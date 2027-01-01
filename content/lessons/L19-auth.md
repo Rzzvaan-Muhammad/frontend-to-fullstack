@@ -25,6 +25,13 @@ A hotel.
 | `sha256(pw)` | **identical** (measured) | billions of guesses per second on a GPU, precomputed tables | never |
 | `scrypt(pw, random salt)` / bcrypt / argon2id | **different** (measured) | deliberately slow and memory-hard | ✅ |
 
+**Storing and checking a password:**
+
+1. Signup: make a random **salt**, hash password + salt with **scrypt** (slow on purpose), store salt + hash.
+2. Login: hash the typed password with the **stored** salt.
+3. Compare with `timingSafeEqual`, which takes the same time whether 1 or 60 characters match.
+4. Never store, log or return the password itself.
+
 Store the salt **with** the hash: `scrypt$<salt>$<key>`. To verify: recompute with the stored salt and compare with `timingSafeEqual`.
 
 > **Remember in one line:** a password is stored as a slow, salted hash, never as itself or as a fast hash.
@@ -38,6 +45,13 @@ Store the salt **with** the hash: `scrypt$<salt>$<key>`. To verify: recompute wi
 | checked by | signature + expiry, **no database hit** | a database lookup |
 | stored on the server | nothing | `sha256(token)` only |
 | sent | every request: `Authorization: Bearer …` | only to `/auth/refresh` |
+
+**The token dance:**
+
+1. Login returns a short **access token** (JWT, ~15 min) and a long **refresh token** (random, stored as sha256).
+2. Each API call sends the access token; the server checks its **signature**, with no database lookup.
+3. When it expires, the client sends the refresh token: the server checks it, **revokes it** and issues a new pair (rotation).
+4. An old refresh token used again means it was stolen, so **revoke the whole family**.
 
 Why two: a stolen access token works for at most 15 minutes and can't be revoked cheaply (nobody looks it up); the refresh token can be revoked, because it's checked in the database.
 

@@ -10,6 +10,12 @@ remember: "A transaction is all or nothing only for queries sent through its own
 ---
 
 
+## The picture first
+
+You move 500 from jar A to jar B: take 500 out of A, then put it in B. Between the two steps you trip, and the 500 rolls under the sofa.
+A **transaction** makes the two steps one: either both happen, or neither does. If anything fails in the middle, Postgres puts everything back (**rollback**).
+And once it says "done" (**COMMIT**), the change is written to its log on disk, so even a power cut can't lose it.
+
 ## Definition (for interviews)
 
 A transaction groups several statements into one unit that is **A**tomic (all or nothing), keeps the database **C**onsistent (every rule holds after it), runs **I**solated (others don't see it half-done), and is **D**urable (once COMMIT returns, it survives a crash).

@@ -10,6 +10,12 @@ remember: "Compare estimated rows with actual rows: a big gap means stale statis
 ---
 
 
+## The picture first
+
+A GPS plans a route before you drive, using its map: "this side street is empty, take it". The map is a year old, and today the street is jammed.
+Postgres does the same. The **planner** picks a plan from its statistics (how many rows it *thinks* each step returns). `EXPLAIN ANALYZE` then drives the route and shows the **actual** rows and time next to the guesses.
+When the guess and the actual are far apart (1 row expected, 300,000 found), the map is stale: run `ANALYZE` and the planner picks a better route.
+
 ## Definition (for interviews)
 
 `EXPLAIN` shows the plan Postgres chose (a tree of steps with *estimated* cost and rows). `ANALYZE` runs the query and adds what *actually* happened: real rows, real time, and loops. `BUFFERS` adds pages touched. A plan is Postgres's guess; EXPLAIN ANALYZE shows the guess next to reality.

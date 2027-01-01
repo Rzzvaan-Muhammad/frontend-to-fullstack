@@ -24,6 +24,13 @@ this.ds.query(`SELECT … FROM customers WHERE email = '${email}'`);
 Measured on the buggy endpoint: `' OR '1'='1` → **50 customers** (the LIMIT); with no limit it would be all 50,000.
 Worse: Postgres runs **several statements** in one call when there are no parameters. `sort=id; SELECT pg_sleep(2)` answered after **2–3 s**: our injected statement ran. It could have been `DELETE FROM customers`.
 
+**How glued text becomes code:**
+
+1. The code builds SQL by gluing the user's text inside quotes: `WHERE email = '${email}'`.
+2. Someone types `' OR '1'='1` as their email.
+3. The SQL becomes `WHERE email = '' OR '1'='1'`: their first quote **closed the value**, and `OR '1'='1'` is true for every row.
+4. Postgres runs it as SQL, because to Postgres it **is** SQL.
+
 > **Remember in one line:** if user text is glued into the SQL string, the user is writing your SQL.
 
 ## Idea 2: parameters keep data as data
@@ -33,6 +40,12 @@ this.ds.query(`SELECT … FROM customers WHERE email = $1`, [email]);
 ```
 The SQL text and the value travel **separately**. Postgres parses `WHERE email = $1` first, plans it, then fills `$1` with the value as plain data, so quotes inside it are just characters. Measured: the same payload → **0 rows**, and an honest email with a quote (`O'Brien`) works too (the glued version breaks on it).
 ORMs do this for you: `findBy({ email })`, `.where('email = :email', { email })`. They're only unsafe when you glue strings into them: `.where(\`email = '${email}'\`)`, `.orderBy(userInput)`, `query(\`…${x}…\`)`.
+
+**Why parameters are safe:**
+
+1. Send the SQL with placeholders: `WHERE name = $1`.
+2. Send the values **separately**.
+3. Postgres parses the SQL first, then plugs the values in as **data**: a quote is just a character.
 
 > **Remember in one line:** values always go in parameters ($1, :name); never build SQL text from input.
 

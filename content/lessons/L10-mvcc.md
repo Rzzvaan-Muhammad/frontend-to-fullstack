@@ -10,6 +10,12 @@ remember: "An UPDATE writes a new row version; readers use the version their sna
 ---
 
 
+## The picture first
+
+A shared document where every edit makes a **new copy** instead of changing the old one. While Ali edits, everyone else keeps reading the last **saved** copy. Nobody waits for Ali.
+When Ali saves, new readers see his copy. The old copies pile up in a back room until a cleaner (**VACUUM**) throws out the ones no reader needs any more.
+That's **MVCC**: an UPDATE writes a new row version; readers use the version their snapshot can see, so readers never wait for writers.
+
 ## Definition (for interviews)
 
 MVCC means an UPDATE never overwrites a row in place: it writes a new version and marks the old one as ended. Each row version carries the ids of the transactions that created it (`xmin`) and ended it (`xmax`), and every snapshot simply picks the versions that were committed when it was taken. So readers never block writers, writers never block readers, and VACUUM later removes versions no snapshot can see any more.
