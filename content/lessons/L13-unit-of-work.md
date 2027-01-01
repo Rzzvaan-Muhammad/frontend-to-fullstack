@@ -34,25 +34,28 @@ a.ownerName = 'Ali';   // b still says the old name
 
 ## Idea 2: save() compares with the database at save time
 
-What `save(acc)` sends for an object where you changed only the name (measured, Postgres log):
+You changed one field and called `save()`. You'd expect "write the name". That's not what happens. `save()` doesn't know which fields **you** changed. It does three things:
+
+1. **Read the row again**: `SELECT` it as it is in the database **now**.
+2. **Compare** every column of your object with that fresh row.
+3. **Write every column that differs**, whoever changed it.
+
+If nobody else touched the row, only your name differs, and all is fine. But if someone changed the balance after you loaded your copy, your **old** balance now "differs" too, so `save()` writes it back.
+
+Click through it (Sara's account, balance 1000, a deposit of 500 lands while you rename):
+
+:::timeline
+
+What `save(acc)` actually sent (measured, Postgres log). That's 4 statements for one changed field:
 
 ```sql
 SELECT "id", "owner_name", "balance" ... FROM "accounts" WHERE "id" IN ($1)   -- 1. read the row again
 START TRANSACTION
-UPDATE "accounts" SET "owner_name" = $1, "balance" = $2 WHERE "id" IN ($3) -- 2. every column that differs
+UPDATE "accounts" SET "owner_name" = $1, "balance" = $2 WHERE "id" IN ($3) -- 3. every column that differs
 COMMIT
 ```
 
-4 statements for one changed field. And look at step 2: `save()` doesn't know which fields **you** changed. It compares every column of your object with the row **as it is now**. If someone changed the balance after you loaded the object, your old balance "differs", so it's written back.
-
-Timeline (tiny example, Sara's account, balance 1000):
-
-| Time | Rename request | Deposit request | Row in DB |
-|---|---|---|---|
-| t1 | `findOneBy` → object with balance **1000** | | 1000 |
-| t2 | slow work (300 ms) | `UPDATE … balance = balance + 500` | **1500** |
-| t3 | `name = 'Sara Khan'`, `save()`: SELECT sees 1500 ≠ 1000 | | 1500 |
-| t4 | `UPDATE … owner_name = 'Sara Khan', balance = 1000` | | **1000** ❌ |
+So: you only meant to change the name, but you handed back your whole old copy.
 
 > **Remember in one line:** a stale object passed to save() overwrites every column that changed since you loaded it.
 

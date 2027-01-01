@@ -1,6 +1,7 @@
 // The visual kit: small animated pictures that lessons fill with their own numbers.
 // Pure CSS animation (globals.css); everything stops under prefers-reduced-motion.
 import type { VisualSpec } from '../lib/visuals';
+import Timeline from './Timeline';
 
 const mono = 'font-mono text-[12px] font-semibold';
 
@@ -187,6 +188,7 @@ export default function Visual({ spec }: { spec: VisualSpec }) {
       case 'queue': return <Queue {...spec} />;
       case 'trace': return <Trace {...spec} />;
       case 'replication': return <Replication {...spec} />;
+      case 'timeline': return <Timeline {...spec} />;
     }
   })();
   return (

@@ -1,6 +1,7 @@
 // One picture per lesson, shown on its first idea. Numbers come from the lessons' own measurements.
 type Step = { text: string; kind: 'read' | 'write' | 'wait' | 'ok' | 'fail'; offset?: number };
 type Common = { alt: string; caption?: string };
+export type TimelineSpec = { cols: string[]; dbLabel: string; steps: { t: string; cells: string[]; db: string; note: string; bad?: boolean }[]; verdict?: string };
 export type VisualSpec = Common & (
   | { kind: 'race'; lanes: { label: string; steps: Step[] }[]; verdict?: string; good?: boolean }
   | { kind: 'lock'; resource: string; holder: string; waiting: string[]; note?: string }
@@ -13,40 +14,59 @@ export type VisualSpec = Common & (
   | { kind: 'queue'; jobs: { text: string; state: 'done' | 'run' | 'wait' | 'retry' }[]; note: string }
   | { kind: 'trace'; lines: { id?: string; text: string; bad?: boolean; good?: boolean }[] }
   | { kind: 'replication'; lag: string; primary: string; replica: string }
+  | ({ kind: 'timeline' } & TimelineSpec)
 );
 
 export const VISUALS: Record<string, VisualSpec> = {
-  L1: { kind: 'race', alt: 'Two withdrawals both read 150 before either writes', lanes: [
-    { label: 'Request A', steps: [{ text: 'read 150', kind: 'read' }, { text: 'write 50', kind: 'write', offset: 2 }] },
-    { label: 'Request B', steps: [{ text: 'read 150', kind: 'read', offset: 1 }, { text: 'write 50', kind: 'write', offset: 2 }] },
-  ], verdict: '200 paid out of 150', caption: 'Both read before either writes: one update is lost.' },
+  L1: { kind: 'timeline', alt: 'Two withdrawals of 100 from a balance of 150, step by step', cols: ['Request A (withdraw 100)', 'Request B (withdraw 100)'], dbLabel: 'balance', steps: [
+    { t: 't1', cells: ['SELECT balance → 150', ''], db: '150', note: 'A reads the balance: 150. Enough for 100.' },
+    { t: 't2', cells: ['', 'SELECT balance → 150'], db: '150', note: 'B reads too, before A has written anything. B also sees 150.' },
+    { t: 't3', cells: ['UPDATE balance = 50', ''], db: '50', note: 'A writes 150 − 100 = 50, computed from its own copy.' },
+    { t: 't4', cells: ['', 'UPDATE balance = 50'], db: '50 ❌', note: 'B writes 150 − 100 = 50 from ITS copy. 200 was paid out, but the balance only dropped by 100: one update is lost.', bad: true },
+  ], verdict: 'Fix: one statement, UPDATE … SET balance = balance − 100 WHERE balance >= 100. B waits for A’s row lock, re-checks, and gets 0 rows.' },
   L2: { kind: 'tree', alt: 'A B-tree lookup reads a few pages', note: 'Index Scan: a few pages, 0.12 ms (Seq Scan: 38 ms)', caption: 'Jump down the sorted tree instead of reading every page.' },
   L3: { kind: 'bars', alt: 'Stale statistics made the plan slow', unit: 'ms', rows: [{ label: 'Nested Loop (stale stats, guessed 1 row)', value: 449 }, { label: 'Hash Join after ANALYZE', value: 149, good: true }], caption: 'Wrong row estimate → wrong join type.' },
-  L5: { kind: 'race', alt: 'Two signups pass the app check at once', lanes: [
-    { label: 'Signup A', steps: [{ text: 'email free?', kind: 'read' }, { text: 'INSERT', kind: 'write', offset: 1 }] },
-    { label: 'Signup B', steps: [{ text: 'email free?', kind: 'read', offset: 1 }, { text: 'INSERT', kind: 'write' }] },
-  ], verdict: 'Two accounts, same email', caption: 'A UNIQUE index checks inside the INSERT, so the second fails.' },
+  L5: { kind: 'timeline', alt: 'Two signups with the same email, step by step', cols: ['Signup A', 'Signup B'], dbLabel: 'rows with ali@x.com', steps: [
+    { t: 't1', cells: ['SELECT … WHERE email = ali@x.com → none', ''], db: '0', note: 'A checks: the email is free.' },
+    { t: 't2', cells: ['', 'SELECT … → none'], db: '0', note: 'B checks before A inserts: still free.' },
+    { t: 't3', cells: ['INSERT ali@x.com', ''], db: '1', note: 'A inserts.' },
+    { t: 't4', cells: ['', 'INSERT ali@x.com'], db: '2 ❌', note: 'B inserts too. Its check happened before A’s insert, so nothing stopped it: two accounts, one email.', bad: true },
+  ], verdict: 'Fix: a UNIQUE index on lower(email). The database checks inside the INSERT: B fails with 23505 → return 409.' },
   L6: { kind: 'bars', alt: 'OFFSET reads and throws away rows; keyset jumps', unit: 'ms', rows: [{ label: 'OFFSET 900000', value: 801 }, { label: 'Keyset (cursor)', value: 0.15, good: true }], caption: 'OFFSET walks past every skipped row; keyset seeks straight there.' },
   L7: { kind: 'bars', alt: 'Total money with and without a transaction', unit: 'total', rows: [{ label: 'No transaction, credit fails', value: 1500 }, { label: 'One transaction, credit fails', value: 2000, good: true }], caption: 'Started with 2,000. Without a transaction, 500 vanished.' },
-  L8: { kind: 'race', alt: 'A report reads two balances at different moments', lanes: [
-    { label: 'Report', steps: [{ text: 'Ali 1,000', kind: 'read' }, { text: 'Sara 1,500', kind: 'read', offset: 3 }] },
-    { label: 'Transfer', steps: [{ text: 'move 500 · COMMIT', kind: 'write', offset: 2 }] },
-  ], verdict: 'Total 2,500 (should be 2,000)', caption: 'READ COMMITTED: each statement sees a new snapshot.' },
-  L9: { kind: 'race', alt: 'Two transfers lock rows in opposite order', lanes: [
-    { label: 'A: Ali→Sara', steps: [{ text: 'lock Ali', kind: 'write' }, { text: 'wait Sara…', kind: 'wait' }] },
-    { label: 'B: Sara→Ali', steps: [{ text: 'lock Sara', kind: 'write' }, { text: 'wait Ali…', kind: 'wait' }] },
-  ], verdict: 'Deadlock (40P01): one is aborted', caption: 'Each holds what the other needs. Lock rows in one order.' },
+  L8: { kind: 'timeline', alt: 'A report and a transfer running at the same time, step by step', cols: ['Report (READ COMMITTED)', 'Transfer Ali → Sara 500'], dbLabel: 'Ali · Sara', steps: [
+    { t: 't1', cells: ['SELECT Ali → 1,000', ''], db: '1,000 · 1,000', note: 'The report reads Ali: 1,000.' },
+    { t: 't2', cells: ['', 'Ali −500, Sara +500, COMMIT'], db: '500 · 1,500', note: 'The transfer moves 500 and commits. Total money is still 2,000.' },
+    { t: 't3', cells: ['SELECT Sara → 1,500', ''], db: '500 · 1,500', note: 'The report reads Sara. Each statement takes a NEW snapshot, so it sees the committed transfer: 1,500.' },
+    { t: 't4', cells: ['total = 2,500', ''], db: '500 · 1,500', note: 'The report adds 1,000 (old Ali) + 1,500 (new Sara) = 2,500. The 500 was counted twice.', bad: true },
+  ], verdict: 'Fix: one REPEATABLE READ transaction (one snapshot for all its statements), or one SUM query.' },
+  L9: { kind: 'timeline', alt: 'Two transfers locking rows in opposite order, step by step', cols: ['A: Ali → Sara', 'B: Sara → Ali'], dbLabel: 'row locks', steps: [
+    { t: 't1', cells: ['UPDATE Ali (locks Ali)', ''], db: 'Ali: A', note: 'A locks Ali’s row.' },
+    { t: 't2', cells: ['', 'UPDATE Sara (locks Sara)'], db: 'Ali: A · Sara: B', note: 'B locks Sara’s row.' },
+    { t: 't3', cells: ['UPDATE Sara → waits for B', ''], db: 'Ali: A · Sara: B', note: 'A needs Sara, but B holds it. A waits.' },
+    { t: 't4', cells: ['', 'UPDATE Ali → waits for A'], db: 'cycle ❌', note: 'B needs Ali, but A holds it. Each waits for the other: a deadlock. Neither can ever finish.', bad: true },
+    { t: 't5', cells: ['continues, COMMIT', 'aborted: 40P01'], db: 'Ali: A · Sara: A', note: 'After deadlock_timeout (1 s) Postgres aborts one (B) and releases its locks. A finishes; B must be retried.' },
+  ], verdict: 'Fix: always lock rows in the same order (smallest id first), and retry the victim on 40P01.' },
   L10: { kind: 'versions', alt: 'A reader sees the old row version while a writer works', old: 'balance 1,000', neu: 'balance 500', reader: 'B reader', note: 'no wait', caption: 'Readers use the last committed version; writers make a new one.' },
-  L11: { kind: 'race', alt: 'Two retries with the same key both charge', lanes: [
-    { label: 'Retry 1', steps: [{ text: 'key seen? no', kind: 'read' }, { text: 'charge 500', kind: 'write', offset: 1 }] },
-    { label: 'Retry 2', steps: [{ text: 'key seen? no', kind: 'read', offset: 1 }, { text: 'charge 500', kind: 'write' }] },
-  ], verdict: 'Charged twice', caption: 'Claim the key with a UNIQUE insert before charging.' },
+  L11: { kind: 'timeline', alt: 'Two retries with the same idempotency key, step by step', cols: ['Retry 1 (key k1)', 'Retry 2 (key k1)'], dbLabel: 'charges', steps: [
+    { t: 't1', cells: ['SELECT key k1 → none', ''], db: '0', note: 'Retry 1 checks: this key was never seen.' },
+    { t: 't2', cells: ['', 'SELECT key k1 → none'], db: '0', note: 'Retry 2 checks before retry 1 saves the key: also "never seen".' },
+    { t: 't3', cells: ['charge 500, save key', ''], db: '1', note: 'Retry 1 charges and saves the key.' },
+    { t: 't4', cells: ['', 'charge 500, save key'], db: '2 ❌', note: 'Retry 2 charges too. A SELECT can’t stop two requests that check at the same moment.', bad: true },
+  ], verdict: 'Fix: claim the key FIRST with INSERT … ON CONFLICT DO NOTHING on a UNIQUE index. Only one request gets the row; the other replays the saved response.' },
   L12: { kind: 'counter', alt: 'A loop sends 101 queries, a batch sends 2', rows: [{ label: 'loop', n: 101 }, { label: 'batch', n: 2, good: true }], caption: 'Count the trips to the database, not the lines of code.' },
-  L13: { kind: 'race', alt: 'A stale save overwrites a deposit', lanes: [
-    { label: 'Rename', steps: [{ text: 'find (1,000)', kind: 'read' }, { text: 'save() all columns', kind: 'write', offset: 3 }] },
-    { label: 'Deposit', steps: [{ text: '+500 → 1,500', kind: 'write', offset: 2 }] },
-  ], verdict: 'Deposit lost: balance back to 1,000', caption: 'save() writes what you loaded, even what you didn’t change.' },
-  L14: { kind: 'lock', alt: 'A row lock held during a network call', resource: 'order row', holder: 'tx calling Stripe', waiting: ['T2', 'T3', 'T4'], note: '20 orders: 10 s (549 ms without the call inside)', caption: 'Never make a network call inside a transaction.' },
+  L13: { kind: 'timeline', alt: 'A rename with save() during a deposit, step by step', cols: ['Rename request', 'Deposit request'], dbLabel: 'balance in DB', steps: [
+    { t: 't1', cells: ['findOneBy → your copy says 1000', ''], db: '1000', note: 'You load Sara’s account. Your object is a COPY: balance 1000.' },
+    { t: 't2', cells: ['slow work (300 ms)…', 'UPDATE balance = balance + 500'], db: '1500', note: 'While you wait, a deposit lands. The database says 1500; your copy still says 1000.' },
+    { t: 't3', cells: ['name = "Sara Khan"; save() → SELECT: 1500 ≠ your 1000', ''], db: '1500', note: 'save() re-reads the row and compares EVERY column with your copy. Balance “differs” (1500 vs 1000), so save() decides to write it.' },
+    { t: 't4', cells: ['UPDATE owner_name = …, balance = 1000', ''], db: '1000 ❌', note: 'save() writes your old 1000 back. The deposit of 500 is gone, and you never touched the balance.', bad: true },
+  ], verdict: 'Fix: update({ id }, { ownerName }) sends UPDATE … SET owner_name = $1: balance is never written.' },
+  L14: { kind: 'timeline', alt: 'A row lock held while a transaction calls a payment API', cols: ['Order A (in a transaction)', 'Order B'], dbLabel: 'stock row', steps: [
+    { t: 't1', cells: ['BEGIN; UPDATE stock −1', ''], db: 'locked by A', note: 'A changes the stock row inside a transaction. The row is locked until A commits.' },
+    { t: 't2', cells: ['call Stripe… (500 ms)', 'UPDATE stock −1 → waits'], db: 'locked by A', note: 'A calls the payment API while still holding the lock. B needs the same row, so B waits the whole time.', bad: true },
+    { t: 't3', cells: ['COMMIT', ''], db: 'free', note: 'Only now is the lock released.' },
+    { t: 't4', cells: ['', 'runs, COMMIT'], db: 'locked by B → free', note: 'B finally runs. With 20 orders in a row, the waits add up: 10 s instead of 549 ms.', bad: true },
+  ], verdict: 'Fix: call the network outside the transaction (before, or after via a job). Keep transactions short: only database work inside.' },
   L15: { kind: 'pool', alt: 'A full connection pool with requests waiting', size: 10, waiting: 3, wait: '2.7 s', caption: 'Slow requests hold every connection; even /ping waits.' },
   L16: { kind: 'lock', alt: 'An ALTER waits for a lock and blocks reads behind it', resource: 'customers', holder: 'a long SELECT', waiting: ['ALTER', 'SELECT', 'SELECT'], note: 'A plain SELECT waited 2.6 s', caption: 'Set lock_timeout so a migration gives up instead of blocking everyone.' },
   L17: { kind: 'loop', alt: 'A synchronous hash blocks the event loop', blocker: 'pbkdf2 Sync', stuck: ['GET /ping · 159 ms', '(5 ms with the async version)'], caption: 'One thread: a slow sync call blocks every request.' },

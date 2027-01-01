@@ -77,11 +77,13 @@ export default function LessonPlayer(p: Props) {
   const prevIdea = () => { if (idea > 0) go('learn', idea - 1, 'a-back'); };
 
   // how one idea is shown: picture-first, full (code/tables), or caption + details
-  const mode: 'visual' | 'full' | 'brief' = useMemo(() => {
-    if (idea === 0 && p.visual) return 'visual';
+  const markerIdea = p.sections.findIndex((s) => s.visualAt);
+  const mode: 'inline' | 'visual' | 'full' | 'brief' = useMemo(() => {
+    if (sec.visualAt && p.visual) return 'inline';
+    if (idea === 0 && p.visual && markerIdea < 0) return 'visual';
     if (sec.rich || sec.textLength < 700 || !sec.caption) return 'full';
     return 'brief';
-  }, [idea, p.visual, sec]);
+  }, [idea, p.visual, sec, markerIdea]);
   const rememberLine = cap(sec.remember || (idea === 0 ? p.remember : ''));
 
   return (
@@ -130,15 +132,16 @@ export default function LessonPlayer(p: Props) {
             <article key={`${idea}`} className={`${dir} w-full max-w-[860px] mx-auto px-4 sm:px-8 pt-6 sm:pt-9 pb-32`}>
               <p className="hidden lg:block text-[13px] font-semibold text-accent">Idea {idea + 1} of {p.sections.length}</p>
               <h1 className="mt-1.5 font-display font-bold text-[28px] sm:text-[36px] leading-[1.15] tracking-tight">{cleanTitle(sec.title)}</h1>
-              {mode !== 'full' && <p className="mt-2 text-[17px] text-muted leading-relaxed">{sec.caption}</p>}
+              {mode === 'brief' && <p className="mt-2 text-[17px] text-muted leading-relaxed">{sec.caption}</p>}
+              {mode === 'visual' && <div className="prose mt-4 a-rise" dangerouslySetInnerHTML={{ __html: sec.html }} />}
               {mode === 'visual' && p.visual && <div className="mt-6"><Visual spec={p.visual} /></div>}
-              {mode !== 'full' && rememberLine && (
+              {(mode === 'brief' || mode === 'visual') && rememberLine && (
                 <div className="a-rise d2 mt-6 rounded-2xl bg-soft px-5 py-4 flex gap-3">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2" aria-hidden className="shrink-0 mt-0.5"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" /></svg>
                   <div><p className="eyebrow text-accent">Remember in one line</p><p className="mt-1 font-semibold leading-snug">{rememberLine}</p></div>
                 </div>
               )}
-              {mode !== 'full' && (
+              {mode === 'brief' && (
                 <div className="mt-5">
                   <button onClick={() => setDetails(!details)} aria-expanded={details} className="btn btn-ghost text-sm">
                     {details ? 'Hide the details' : 'Read the details'}
@@ -148,6 +151,14 @@ export default function LessonPlayer(p: Props) {
                 </div>
               )}
               {mode === 'full' && <div className="prose mt-4 a-rise d1" dangerouslySetInnerHTML={{ __html: sec.html }} />}
+              {mode === 'inline' && sec.visualAt && p.visual && (
+                <>
+                  <div className="prose mt-4 a-rise" dangerouslySetInnerHTML={{ __html: sec.visualAt[0] }} />
+                  <div className="my-6"><Visual spec={p.visual} /></div>
+                  <div className="prose a-rise d2" dangerouslySetInnerHTML={{ __html: sec.visualAt[1] }} />
+                </>
+              )}
+              <ExplainButton lesson={`${p.id} · ${p.title}`} title={cleanTitle(sec.title)} text={sec.text} />
             </article>
             <footer className="fixed bottom-0 left-0 right-0 lg:left-64 z-20 border-t border-line bg-bg/95 backdrop-blur">
               <div className="max-w-[860px] mx-auto px-4 sm:px-8 py-3 flex items-center gap-2 pb-[max(12px,env(safe-area-inset-bottom))]">
@@ -199,6 +210,28 @@ export default function LessonPlayer(p: Props) {
           </footer>
         </div>
       )}
+    </div>
+  );
+}
+
+function ExplainButton({ lesson, title, text }: { lesson: string; title: string; text: string }) {
+  const [copied, setCopied] = useState(false);
+  const prompt = [
+    `I'm a frontend developer learning backend. Explain this idea from the lesson "${lesson}" so it really clicks:`,
+    '1. An everyday analogy (a shop, an office, a queue) in 3-4 sentences.',
+    '2. A tiny example with 3 rows (names like Ali, Sara, Omar), step by step, as a small table with the time, what each request does, and what the database holds.',
+    '3. The mechanism as 3-5 numbered steps at the database/runtime level (which statement runs, which lock or snapshot is involved).',
+    '4. One "remember" line I can say in an interview.',
+    'Use short sentences and plain words. Then ask me one question to check I understood, and wait for my answer.',
+    '', `IDEA: ${title}`, '', text,
+  ].join('\n');
+  return (
+    <div className="mt-8 pt-5 border-t border-line flex flex-wrap items-center gap-3">
+      <span className="text-[13px] text-muted">Still fuzzy?</span>
+      <button className="btn btn-ghost !min-h-9 h-9 text-[13px]" onClick={() => { navigator.clipboard?.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 2200); }}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z" /></svg>
+        {copied ? 'Copied: paste it into any AI chat' : 'Copy “explain this simpler” prompt'}
+      </button>
     </div>
   );
 }

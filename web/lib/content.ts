@@ -15,7 +15,7 @@ const ROOT = path.join(process.cwd(), '..', 'content');
 
 export type GuideItem = { pts: number; text: string };
 export type Question = { n: number; html: string; plain: string; answerHtml: string; answerPlain: string; guide: GuideItem[]; max: number };
-export type Section = { id: string; title: string; html: string; caption: string; remember: string; rich: boolean; textLength: number };
+export type Section = { id: string; title: string; html: string; caption: string; remember: string; rich: boolean; textLength: number; text: string; visualAt?: [string, string] };
 export type Lesson = {
   id: string; num: number; slug: string; title: string; tier: number; tierName: string; minutes: number;
   practicePath: string; check: string; remember: string;
@@ -108,14 +108,17 @@ function readLesson(file: string): Lesson {
       }
     } else {
       const title = p.title || 'Introduction';
-      const body = p.body.trim();
+      const raw = p.body.trim();
+      const hasMarker = /^:::(timeline|visual)\s*$/m.test(raw);
+      const body = raw.replace(/^:::(timeline|visual)\s*$/m, '').trim();
       const paras = body.split(/\n\s*\n/).map((x) => x.trim()).filter((x) => x && !/^(```|\||>|-|\d+\.|#|<)/.test(x));
       const firstPara = plain(paras[0] ?? '').replace(/\s+/g, ' ');
       const sentence = (firstPara.match(/^.{20,220}?[.!?](\s|$)/)?.[0] ?? firstPara.slice(0, 200)).trim();
       const quote = body.match(/^>\s*\*\*Remember in one line:\*\*\s*(.+)$/m)?.[1] ?? '';
       sections.push({
         id: slugify(title) || `s${sections.length}`, title, html: mdToHtml(body),
-        caption: sentence, remember: plain(quote), rich: /```|^\|/m.test(body), textLength: plain(body).length,
+        caption: sentence, remember: plain(quote), rich: /```|^\|/m.test(body), textLength: plain(body).length, text: body.slice(0, 5000),
+        ...(hasMarker ? { visualAt: raw.split(/^:::(?:timeline|visual)\s*$/m).map((x) => mdToHtml(x.trim())).slice(0, 2) as [string, string] } : {}),
       });
     }
   }
